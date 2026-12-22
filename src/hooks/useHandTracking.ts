@@ -81,11 +81,22 @@ export const useHandTracking = (enabled: boolean) => {
       height: 240
     });
 
-    camera.start()
-      .then(() => setCameraError(null))
-      .catch(() => setCameraError('denied'));
+    // Preflight permission ourselves: camera_utils alert()s on failure,
+    // which would duplicate our bilingual error UI. If preflight fails we
+    // never start the camera; if it succeeds, stop the probe tracks and
+    // let Camera acquire its own stream (no second prompt).
+    let cancelled = false;
+    navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })
+      .then((stream) => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (cancelled) return;
+        return camera.start();
+      })
+      .then(() => { if (!cancelled) setCameraError(null); })
+      .catch(() => { if (!cancelled) setCameraError('denied'); });
 
     return () => {
+      cancelled = true;
       camera.stop();
       hands.close();
     };
