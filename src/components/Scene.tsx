@@ -5,16 +5,20 @@ import { Foliage } from './Foliage';
 import { Ornaments } from './Ornaments';
 import { TreeTopper } from './TreeTopper';
 import { AppState } from '../types';
+import { useIsMobile } from '../hooks/useIsMobile';
 
 interface SceneProps {
   state: AppState;
 }
 
 export const Scene = ({ state }: SceneProps) => {
+  const isMobile = useIsMobile();
+
   return (
     <Canvas
+      dpr={isMobile ? [1, 1.5] : [1, 2]}
       camera={{ position: [0, 0, 25], fov: 45 }}
-      gl={{ alpha: true, antialias: true }}
+      gl={{ alpha: true, antialias: !isMobile, powerPreference: 'high-performance' }}
       style={{ background: 'transparent' }}
     >
       {/* <color attach="background" args={['#050505']} /> */}
@@ -50,10 +54,16 @@ export const Scene = ({ state }: SceneProps) => {
       </group>
 
       {/* Post Processing */}
-      <EffectComposer>
-        <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.9} intensity={1.2} />
-        <Vignette eskil={false} offset={0.1} darkness={1.1} />
-      </EffectComposer>
+      {isMobile ? (
+        <EffectComposer multisampling={0}>
+          <Vignette eskil={false} offset={0.1} darkness={1.1} />
+        </EffectComposer>
+      ) : (
+        <EffectComposer multisampling={4}>
+          <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.9} intensity={1.2} />
+          <Vignette eskil={false} offset={0.1} darkness={1.1} />
+        </EffectComposer>
+      )}
 
       {/* Controls */}
       <OrbitControls 

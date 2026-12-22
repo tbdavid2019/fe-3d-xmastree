@@ -3,6 +3,9 @@ import { Hands, Results, HAND_CONNECTIONS } from '@mediapipe/hands';
 import { Camera } from '@mediapipe/camera_utils';
 import { drawConnectors, drawLandmarks } from '@mediapipe/drawing_utils';
 import { HandResults } from '../types';
+import { isMobileViewport } from './useIsMobile';
+
+export type CameraError = 'unsupported' | 'denied' | null;
 
 export const useHandTracking = (enabled: boolean) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -10,9 +13,15 @@ export const useHandTracking = (enabled: boolean) => {
   const [results, setResults] = useState<HandResults | null>(null);
   const [gesture, setGesture] = useState<'OPEN' | 'PINCH' | 'FIST' | 'NONE'>('NONE');
   const [handPos, setHandPos] = useState({ x: 0, y: 0, z: 0 });
+  const [cameraError, setCameraError] = useState<CameraError>(null);
 
   useEffect(() => {
     if (!enabled || !videoRef.current) return;
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('unsupported');
+      return;
+    }
 
     const hands = new Hands({
       locateFile: (file) => {
@@ -22,7 +31,7 @@ export const useHandTracking = (enabled: boolean) => {
 
     hands.setOptions({
       maxNumHands: 1,
-      modelComplexity: 1,
+      modelComplexity: isMobileViewport() ? 0 : 1,
       minDetectionConfidence: 0.5,
       minTrackingConfidence: 0.5
     });
@@ -72,7 +81,9 @@ export const useHandTracking = (enabled: boolean) => {
       height: 240
     });
 
-    camera.start();
+    camera.start()
+      .then(() => setCameraError(null))
+      .catch(() => setCameraError('denied'));
 
     return () => {
       camera.stop();
@@ -129,5 +140,5 @@ export const useHandTracking = (enabled: boolean) => {
     });
   };
 
-  return { videoRef, canvasRef, results, gesture, handPos };
+  return { videoRef, canvasRef, results, gesture, handPos, cameraError };
 };
