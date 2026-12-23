@@ -1,4 +1,5 @@
-import { Canvas } from '@react-three/fiber';
+import { MutableRefObject, useEffect } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls, Stars, Environment, Grid } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
 import { Foliage } from './Foliage';
@@ -7,11 +8,40 @@ import { TreeTopper } from './TreeTopper';
 import { AppState } from '../types';
 import { useIsMobile } from '../hooks/useIsMobile';
 
+/** Forces one fresh frame, then returns the WebGL canvas for capture. */
+export type CaptureFrame = () => HTMLCanvasElement;
+
 interface SceneProps {
   state: AppState;
+  captureRef?: MutableRefObject<CaptureFrame | null>;
 }
 
-export const Scene = ({ state }: SceneProps) => {
+/**
+ * Registers the photo-capture function. advance() synchronously runs every
+ * useFrame subscriber — including the EffectComposer (Bloom/Vignette) — so
+ * the drawing buffer holds a complete frame when the caller immediately
+ * drawImage()s it in the same task. That avoids preserveDrawingBuffer:true
+ * and its steady-state compositing cost on mobile; the only cost is one
+ * extra frame per photo.
+ */
+const CaptureBridge = ({ captureRef }: { captureRef: MutableRefObject<CaptureFrame | null> }) => {
+  const advance = useThree((s) => s.advance);
+  const gl = useThree((s) => s.gl);
+
+  useEffect(() => {
+    captureRef.current = () => {
+      advance(performance.now());
+      return gl.domElement;
+    };
+    return () => {
+      captureRef.current = null;
+    };
+  }, [advance, gl, captureRef]);
+
+  return null;
+};
+
+export const Scene = ({ state, captureRef }: SceneProps) => {
   const isMobile = useIsMobile();
 
   return (
@@ -64,6 +94,8 @@ export const Scene = ({ state }: SceneProps) => {
           <Vignette eskil={false} offset={0.1} darkness={1.1} />
         </EffectComposer>
       )}
+
+      {captureRef && <CaptureBridge captureRef={captureRef} />}
 
       {/* Controls */}
       <OrbitControls 
